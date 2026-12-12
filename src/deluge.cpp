@@ -1053,6 +1053,10 @@ static DWORD WINAPI emu_thread(LPVOID param)
                                     L"-global", L"deluge-skin.inverse=on",
                                     L"-global", L"deluge-skin.refresh-ms=16" };
             if (file_exists(black)) { a.push_back(L"-global"); a.push_back(L"deluge-skin.image=" + black); }
+            /* QEMU's VNC server needs a keymap file at start-up; the delugemu
+               bundle ships none, so add our data dir holding keymaps/en-us. */
+            wstr qdata = path_join(g_exeDir, L"assets\\qemu");
+            if (dir_exists(qdata)) { a.push_back(L"-L"); a.push_back(qdata); }
             if (cfg->s.midi && !cfg->s.midiSpec.empty()) { a.push_back(L"-serial"); a.push_back(cfg->s.midiSpec); }
             else { a.push_back(L"-serial"); a.push_back(L"null"); }
             if (audio == L"none") {

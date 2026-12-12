@@ -31,6 +31,7 @@ Remove-Item $tmp -Recurse -Force
 
 Copy-Item $Exe "$pkg\deluge.exe"
 Copy-Item "$root\assets\panel_black.png" "$pkg\assets\"
+Copy-Item "$root\assets\qemu" "$pkg\assets\qemu" -Recurse
 Copy-Item "$root\README.md" "$pkg\README.md"
 Copy-Item "$root\firmware\README.txt" "$pkg\firmware\README.txt"
 Write-Host "package assembled in $pkg"
