@@ -24,6 +24,8 @@ jobs:
   package:
     needs: compile
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -53,6 +55,20 @@ jobs:
         with:
           name: panel-preview
           path: preview/*.png
+      - name: Publish previews to the ci-previews branch
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          git config user.name "deluge-ci"
+          git config user.email "deluge-ci@users.noreply.github.com"
+          New-Item -ItemType Directory -Force $env:RUNNER_TEMP/pv | Out-Null
+          Copy-Item preview/*.png $env:RUNNER_TEMP/pv/
+          git checkout --orphan ci-previews
+          git rm -rf --quiet .
+          Copy-Item $env:RUNNER_TEMP/pv/*.png .
+          git add *.png
+          git commit -m "Panel previews for ${{ github.sha }}"
+          git push -f origin ci-previews
       - name: Zip for release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
