@@ -1424,17 +1424,18 @@ static void build_background()
     g.ScaleTransform(g_s, g_s);
 
     Font *fTitle = mkfont(g_fontUI, 22, FontStyleBold);
-    Font *fLab = mkfont(g_fontUI, 15, FontStyleBold);
-    Font *fKey = mkfont(g_fontUI, 13, FontStyleBold);
-    Font *fKey2 = mkfont(g_fontUI, 11, FontStyleBold);
+    Font *fLab = mkfont(g_fontUI, 17, FontStyleBold);
+    Font *fKey = mkfont(g_fontUI, 14, FontStyleBold);
+    Font *fKey2 = mkfont(g_fontUI, 12, FontStyleBold);
+    Font *fHint = mkfont(g_fontUI, 14, FontStyleBold);
 
     /* Section frames. */
-    draw_frame(g, 14, 88, 998, 572, L"PARAMETERS", false, fTitle);
-    draw_frame(g, 1008, 88, 1586, 572, L"DISPLAY", false, fTitle);
-    draw_frame(g, 1596, 88, 1935, 572, L"TEMPO", false, fTitle);
-    draw_frame(g, 1945, 88, 2256, 572, L"TRANSPORT", false, fTitle);
-    draw_frame(g, 14, 588, 1990, 1540, L"PADS", true, fTitle);
-    draw_frame(g, 2004, 588, 2256, 1540, L"AUDITION", true, fTitle);
+    draw_frame(g, 14, 88, 998, 570, L"PARAMETERS", false, fTitle);
+    draw_frame(g, 1008, 88, 1586, 570, L"DISPLAY", false, fTitle);
+    draw_frame(g, 1596, 88, 1935, 570, L"TEMPO", false, fTitle);
+    draw_frame(g, 1945, 88, 2256, 570, L"TRANSPORT", false, fTitle);
+    draw_frame(g, 14, 580, 1990, 1540, NULL, false, fTitle);
+    draw_frame(g, 2004, 580, 2256, 1540, NULL, false, fTitle);
 
     /* OLED bezel. */
     {
@@ -1463,15 +1464,15 @@ static void build_background()
                 text(g, c.l1, c.cx - 40.0f, c.cy - 16.0f, 80, 20, f, Color(255, 236, 236, 236));
             }
             if (g_set.hints && c.hint)
-                text(g, c.hint, c.cx - 50.0f, c.cy + BTN_H / 2 + 3.0f, 100, 16, fKey2, C_ORANGE);
+                text(g, c.hint, c.cx - 50.0f, c.cy + BTN_H / 2 + 3.0f, 100, 18, fHint, C_ORANGE);
         } else {
             float r = (float)ctl_radius(c);
             draw_knob_body(g, (float)c.cx, (float)c.cy, r, c.kind != K_ENC);
             float ly = c.cy + r + (c.kind == K_ENC ? 6.0f : 20.0f);
             if (c.kind == K_MASTER) ly += 14;
-            text(g, c.l1, c.cx - 90.0f, ly, 180, 20, fLab, C_TEXT);
+            text(g, c.l1, c.cx - 90.0f, ly, 180, 22, fLab, C_TEXT);
             if (g_set.hints && c.hint)
-                text(g, c.hint, c.cx - 100.0f, ly + 19, 200, 16, fKey2, C_ORANGE);
+                text(g, c.hint, c.cx - 110.0f, ly + 21, 220, 18, fHint, C_ORANGE);
         }
     }
 
@@ -1493,7 +1494,7 @@ static void build_background()
         delete fBrand; delete fSub; delete fByte;
     }
 
-    delete fTitle; delete fLab; delete fKey; delete fKey2;
+    delete fTitle; delete fLab; delete fKey; delete fKey2; delete fHint;
     g_bgDirty = false;
 }
 
@@ -1722,8 +1723,8 @@ static void draw_setup(Graphics &g)
 {
     draw_overlay_card(g, SET_X, SET_Y, SET_W, SET_H);
     Font *fT = mkfont(g_fontUI, 30, FontStyleBold);
-    Font *fL = mkfont(g_fontUI, 19, FontStyleBold);
-    Font *fD = mkfont(g_fontUI, 15, FontStyleRegular);
+    Font *fL = mkfont(g_fontUI, 20, FontStyleBold);
+    Font *fD = mkfont(g_fontUI, 18, FontStyleRegular);
     Font *fM = mkfont(g_fontMono, 17, FontStyleRegular);
     text(g, L"SETUP", SET_X + 50, SET_Y + 36, 600, 50, fT, C_TEXT, StringAlignmentNear);
     text(g, L"KEYBOARD & MOUSE", SET_X + 990, SET_Y + 36, 700, 50, fT, C_TEXT, StringAlignmentNear);

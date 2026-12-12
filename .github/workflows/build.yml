@@ -66,7 +66,7 @@ jobs:
           git checkout --orphan ci-previews
           git rm -rf --quiet .
           Copy-Item $env:RUNNER_TEMP/pv/*.png .
-          git add *.png
+          git add -- ./*.png
           git commit -m "Panel previews for ${{ github.sha }}"
           git push -f origin ci-previews
       - name: Zip for release
