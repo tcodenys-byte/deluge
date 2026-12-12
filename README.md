@@ -11,7 +11,7 @@ charcoal keys with orange LED bars, an amber OLED, and muted pad colours.
 | --- | --- |
 | **Emulation core** | [delugemu](https://github.com/SynthstromAudible/delugemu): a QEMU machine model of the Deluge (RZ/A1L Cortex-A9, PIC pad/button controller, OLED, SSI audio, SD card). It runs the firmware unmodified. |
 | **deluge.exe** (this repo) | Starts the core hidden. Reads the live hardware state (OLED pixels, pad RGB, button LEDs, gold-knob meters, volume) over a local VNC link. Draws its own panel and sends your mouse and keyboard input back. |
-| **Audio** | Goes from the core to your Windows audio device (DirectSound by default). |
+| **Audio** | Goes from the core to your Windows default output device (SDL/WASAPI, with DirectSound as fallback). |
 | **SD card** | A normal folder (`sdcard_rw` by default). Each session copies it into a FAT32 image. At power-off, changes are written back to the folder. |
 
 ## Quick start (Windows 10/11, x64)
@@ -64,7 +64,7 @@ The bottom bar has **<** and **>** to cycle firmware in `firmware\`,
 | Keyboard hints | Shows the orange shortcut labels under each control. |
 | Natural pad colours | Switches the muted palette back to the firmware's original colours. |
 | MIDI over UDP | Uses `MidiSpec` in `deluge.ini`; default `udp:127.0.0.1:1999`. |
-| Audio output | `dsound` or `sdl`. |
+| Audio output | `auto` (default) follows the Windows default output device: SDL/WASAPI first, then DirectSound, then silent. Or force `sdl` or `dsound`. |
 
 ## Building
 

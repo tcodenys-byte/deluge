@@ -196,7 +196,7 @@ struct Settings {
     int padNatural = 0;
     int midi = 0;
     wstr midiSpec = L"udp:127.0.0.1:1999";
-    wstr audio = L"dsound";
+    wstr audio = L"auto";
     int fullscreen = 1;
 } g_set;
 
@@ -227,7 +227,8 @@ static void settings_load()
     g_set.padNatural = ini_geti(L"NaturalPads", 0);
     g_set.midi = ini_geti(L"Midi", 0);
     g_set.midiSpec = ini_get(L"MidiSpec", L"udp:127.0.0.1:1999");
-    g_set.audio = ini_get(L"Audio", L"dsound");
+    g_set.audio = ini_get(L"Audio", L"auto");
+    if (ini_geti(L"AudioCfg", 0) < 2) g_set.audio = L"auto"; /* older builds defaulted to dsound */
     g_set.fullscreen = ini_geti(L"Fullscreen", 1);
 }
 
@@ -244,6 +245,7 @@ static void settings_save()
     ini_set(L"Midi", fmt(L"%d", g_set.midi));
     ini_set(L"MidiSpec", g_set.midiSpec);
     ini_set(L"Audio", g_set.audio);
+    ini_set(L"AudioCfg", L"2");
     ini_set(L"Fullscreen", fmt(L"%d", g_set.fullscreen));
 }
 
@@ -1024,76 +1026,121 @@ static DWORD WINAPI emu_thread(LPVOID param)
             post_error(L"Network", L"No free local port for the emulator connection.");
             goto cleanup;
         }
-        wstr black = path_join(g_exeDir, L"assets\\panel_black.png");
-        wstr cmd;
-        append_arg(cmd, qemu);
-        std::vector<wstr> a = { L"-M", L"deluge", L"-kernel", cfg->fw,
-                                L"-display", L"none",
-                                L"-vnc", fmt(L"127.0.0.1:%d", g_vncPort - 5900),
-                                L"-qmp", fmt(L"tcp:127.0.0.1:%d,server=on,wait=off", g_qmpPort),
-                                L"-monitor", L"none",
-                                /* Only the panel console may exist, so VNC shows it. */
-                                L"-global", L"deluge-oled.standalone-ui=off",
-                                L"-global", L"deluge-padgrid.standalone-ui=off",
-                                L"-global", L"deluge-skin.inverse=on",
-                                L"-global", L"deluge-skin.refresh-ms=16" };
-        if (file_exists(black)) { a.push_back(L"-global"); a.push_back(L"deluge-skin.image=" + black); }
-        if (cfg->s.midi && !cfg->s.midiSpec.empty()) { a.push_back(L"-serial"); a.push_back(cfg->s.midiSpec); }
-        else { a.push_back(L"-serial"); a.push_back(L"null"); }
-        wstr audio = cfg->s.audio.empty() ? L"dsound" : cfg->s.audio;
-        if (audio == L"none") {
-            a.push_back(L"-audiodev"); a.push_back(L"none,id=deluge0");
-        } else {
-            a.push_back(L"-audiodev");
-            a.push_back(fmt(L"%s,id=deluge0,out.buffer-length=%d", audio.c_str(), cfg->s.lowLatency ? 40000 : 80000));
-        }
-        a.push_back(L"-global"); a.push_back(L"rza1l-ssif.audiodev=deluge0");
-        a.push_back(L"-global"); a.push_back(L"rza1l-ssif.tx-render-head-auto=on");
-        if (cfg->s.lowLatency) { a.push_back(L"-global"); a.push_back(L"rza1l-ssif.prime-ms=5"); }
-        if (cfg->s.stableClock) { a.push_back(L"-icount"); a.push_back(L"shift=auto,sleep=on"); }
-        if (!img.empty()) { a.push_back(L"-drive"); a.push_back(L"if=sd,format=raw,file=" + img); }
-        for (auto &x : a) append_arg(cmd, x);
-        logln(L"[deluge] " + cmd);
+        /* Audio backends to try. "auto": SDL (WASAPI, follows the Windows
+           default output device, no capture needed) -> DirectSound -> silent.
+           QEMU's dsound backend refuses to start when no recording device
+           exists, so it is not first. */
+        std::vector<wstr> backends;
+        wstr pref = cfg->s.audio.empty() ? L"auto" : cfg->s.audio;
+        if (pref == L"auto") backends = { L"sdl", L"dsound", L"none" };
+        else if (pref == L"none") backends = { L"none" };
+        else backends = { pref, pref == L"sdl" ? L"dsound" : L"sdl", L"none" };
+        for (size_t bi = 0; bi < backends.size(); bi++) {
+            wstr audio = backends[bi];
+            LARGE_INTEGER zero = {}, before = {};
+            if (log) SetFilePointerEx(log, zero, &before, FILE_CURRENT);
+            wstr black = path_join(g_exeDir, L"assets\\panel_black.png");
+            wstr cmd;
+            append_arg(cmd, qemu);
+            std::vector<wstr> a = { L"-M", L"deluge", L"-kernel", cfg->fw,
+                                    L"-display", L"none",
+                                    L"-vnc", fmt(L"127.0.0.1:%d", g_vncPort - 5900),
+                                    L"-qmp", fmt(L"tcp:127.0.0.1:%d,server=on,wait=off", g_qmpPort),
+                                    L"-monitor", L"none",
+                                    /* Only the panel console may exist, so VNC shows it. */
+                                    L"-global", L"deluge-oled.standalone-ui=off",
+                                    L"-global", L"deluge-padgrid.standalone-ui=off",
+                                    L"-global", L"deluge-skin.inverse=on",
+                                    L"-global", L"deluge-skin.refresh-ms=16" };
+            if (file_exists(black)) { a.push_back(L"-global"); a.push_back(L"deluge-skin.image=" + black); }
+            if (cfg->s.midi && !cfg->s.midiSpec.empty()) { a.push_back(L"-serial"); a.push_back(cfg->s.midiSpec); }
+            else { a.push_back(L"-serial"); a.push_back(L"null"); }
+            if (audio == L"none") {
+                a.push_back(L"-audiodev"); a.push_back(L"none,id=deluge0");
+            } else {
+                a.push_back(L"-audiodev");
+                a.push_back(fmt(L"%s,id=deluge0,out.buffer-length=%d", audio.c_str(), cfg->s.lowLatency ? 40000 : 80000));
+            }
+            a.push_back(L"-global"); a.push_back(L"rza1l-ssif.audiodev=deluge0");
+            a.push_back(L"-global"); a.push_back(L"rza1l-ssif.tx-render-head-auto=on");
+            if (cfg->s.lowLatency) { a.push_back(L"-global"); a.push_back(L"rza1l-ssif.prime-ms=5"); }
+            if (cfg->s.stableClock) { a.push_back(L"-icount"); a.push_back(L"shift=auto,sleep=on"); }
+            if (!img.empty()) { a.push_back(L"-drive"); a.push_back(L"if=sd,format=raw,file=" + img); }
+            for (auto &x : a) append_arg(cmd, x);
+            logln(L"[deluge] " + cmd);
+            if (log) SetFilePointerEx(log, zero, &before, FILE_CURRENT); /* scan only QEMU output */
 
-        SetEnvironmentVariableW(L"DELUGEMU_SD_FOLDER", cfg->sd.c_str());
-        SetEnvironmentVariableW(L"DELUGEMU_FW_FOLDER", dir_name(cfg->fw).c_str());
+            SetEnvironmentVariableW(L"DELUGEMU_SD_FOLDER", cfg->sd.c_str());
+            SetEnvironmentVariableW(L"DELUGEMU_FW_FOLDER", dir_name(cfg->fw).c_str());
 
-        STARTUPINFOW si = { sizeof(si) };
-        si.dwFlags = STARTF_USESHOWWINDOW | (log ? STARTF_USESTDHANDLES : 0);
-        si.wShowWindow = SW_HIDE;
-        si.hStdOutput = log;
-        si.hStdError = log;
-        PROCESS_INFORMATION pi = {};
-        std::vector<wchar_t> buf(cmd.begin(), cmd.end());
-        buf.push_back(0);
-        if (!CreateProcessW(qemu.c_str(), buf.data(), NULL, NULL, log ? TRUE : FALSE,
-                            CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, g_emuDir.c_str(), &si, &pi)) {
-            post_error(L"Emulator", fmt(L"Could not start qemu-system-arm.exe (error %lu).", GetLastError()));
-            goto cleanup;
-        }
-        started = true;
-        if (g_job) AssignProcessToJobObject(g_job, pi.hProcess);
-        ResumeThread(pi.hThread);
-        CloseHandle(pi.hThread);
-        g_proc = pi.hProcess;
-        g_bootTick = GetTickCount();
+            STARTUPINFOW si = { sizeof(si) };
+            si.dwFlags = STARTF_USESHOWWINDOW | (log ? STARTF_USESTDHANDLES : 0);
+            si.wShowWindow = SW_HIDE;
+            si.hStdOutput = log;
+            si.hStdError = log;
+            PROCESS_INFORMATION pi = {};
+            std::vector<wchar_t> buf(cmd.begin(), cmd.end());
+            buf.push_back(0);
+            if (!CreateProcessW(qemu.c_str(), buf.data(), NULL, NULL, log ? TRUE : FALSE,
+                                CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, g_emuDir.c_str(), &si, &pi)) {
+                post_error(L"Emulator", fmt(L"Could not start qemu-system-arm.exe (error %lu).", GetLastError()));
+                goto cleanup;
+            }
+            started = true;
+            if (g_job) AssignProcessToJobObject(g_job, pi.hProcess);
+            ResumeThread(pi.hThread);
+            CloseHandle(pi.hThread);
+            g_proc = pi.hProcess;
+            g_bootTick = GetTickCount();
 
-        /* Connect VNC, run session; reconnect while the process lives. */
-        while (WaitForSingleObject(g_proc, 0) == WAIT_TIMEOUT) {
-            SOCKET s = tcp_connect(g_vncPort);
-            if (s == INVALID_SOCKET) { Sleep(150); continue; }
-            set_state(ES_RUN);
-            vnc_session(s);
-            closesocket(s);
-            Sleep(100);
+            /* Connect VNC, run session; reconnect while the process lives. */
+            while (WaitForSingleObject(g_proc, 0) == WAIT_TIMEOUT) {
+                SOCKET s = tcp_connect(g_vncPort);
+                if (s == INVALID_SOCKET) { Sleep(150); continue; }
+                set_state(ES_RUN);
+                vnc_session(s);
+                closesocket(s);
+                Sleep(100);
+            }
+            DWORD code = 0;
+            GetExitCodeProcess(g_proc, &code);
+            DWORD ran = GetTickCount() - g_bootTick;
+            CloseHandle(g_proc);
+            g_proc = NULL;
+            logln(fmt(L"[deluge] emulator exited with code %lu after %lu ms", code, ran));
+            bool audioFail = false;
+            if (code != 0 && !g_stopReq && ran < 15000 && log && bi + 1 < backends.size()) {
+                /* Did this attempt die on its audio device? */
+                LARGE_INTEGER after = {};
+                SetFilePointerEx(log, zero, &after, FILE_CURRENT);
+                FILE *lf = _wfopen(logPath.c_str(), L"rb");
+                if (lf) {
+                    long n = (long)(after.QuadPart - before.QuadPart);
+                    if (n > 0 && n < 65536) {
+                        std::string t((size_t)n, 0);
+                        _fseeki64(lf, before.QuadPart, SEEK_SET);
+                        t.resize(fread(&t[0], 1, (size_t)n, lf));
+                        for (auto &ch : t) ch = (char)tolower((unsigned char)ch);
+                        const char *keys[] = { "audiodev", "directsound", "dsound", "sdl", "audio", "wasapi" };
+                        for (auto k : keys) if (t.find(k) != std::string::npos) audioFail = true;
+                    }
+                    fclose(lf);
+                }
+            }
+            if (audioFail) {
+                logln(L"[deluge] audio backend '" + audio + L"' failed; trying '" + backends[bi + 1] + L"'");
+                if (backends[bi + 1] == L"none")
+                    post_error(L"No sound device",
+                               L"No audio output could be opened (tried SDL/WASAPI and DirectSound).\n"
+                               L"The Deluge will run silently. Check Windows sound settings, then power\n"
+                               L"off and on again. Details are in logs\\emulator.log.");
+                started = false;
+                continue;
+            }
+            if (code != 0 && !g_stopReq && ran < 15000) earlyFail = true;
+            if (code == 0 || g_stopReq || ran >= 15000) logln(L"[deluge] audio backend: " + audio);
+            break;
         }
-        DWORD code = 0;
-        GetExitCodeProcess(g_proc, &code);
-        DWORD ran = GetTickCount() - g_bootTick;
-        CloseHandle(g_proc);
-        g_proc = NULL;
-        logln(fmt(L"[deluge] emulator exited with code %lu after %lu ms", code, ran));
-        if (code != 0 && !g_stopReq && ran < 15000) earlyFail = true;
     }
 
 cleanup:
@@ -1677,7 +1724,7 @@ static const SetupRow g_rows[] = {
     { L"KEYBOARD HINTS", L"Orange shortcut labels under each control" },
     { L"NATURAL PAD COLOURS", L"Off = muted palette, on = the firmware's original colours" },
     { L"MIDI OVER UDP", L"DIN MIDI on a UDP port (set MidiSpec in deluge.ini)" },
-    { L"AUDIO OUTPUT", L"dsound (default) or sdl" },
+    { L"AUDIO OUTPUT", L"auto = follow Windows default output (SDL/WASAPI, then DirectSound)" },
     { L"GET FACTORY SD CARD", L"Download Synthstrom's factory card into the SD folder" },
     { L"OPEN SD FOLDER", L"" },
     { L"OPEN LOG", L"" },
@@ -2104,7 +2151,7 @@ static void setup_click(int row)
     case 4: g_set.hints ^= 1; g_bgDirty = true; break;
     case 5: g_set.padNatural ^= 1; break;
     case 6: g_set.midi ^= 1; break;
-    case 7: g_set.audio = (g_set.audio == L"dsound") ? L"sdl" : L"dsound"; break;
+    case 7: g_set.audio = g_set.audio == L"auto" ? L"sdl" : (g_set.audio == L"sdl" ? L"dsound" : L"auto"); break;
     case 8:
         if (g_state != ES_OFF) { show_message(L"Factory SD card", L"Power the emulator off first."); break; }
         if (g_downloading) break;
