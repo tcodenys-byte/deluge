@@ -990,6 +990,15 @@ static DWORD WINAPI emu_thread(LPVOID param)
         goto done;
     }
 
+    /* The core's SDL2.dll is sdl2-compat, which needs SDL3.dll beside it. */
+    if (file_exists(path_join(g_emuDir, L"SDL2.dll")) && !file_exists(path_join(g_emuDir, L"SDL3.dll"))) {
+        post_error(L"SDL3.dll is missing",
+                   L"The emulator needs SDL3.dll in the 'emulator' folder (its SDL2.dll is a\n"
+                   L"compatibility layer over SDL3). Download SDL3-<version>-win32-x64.zip from\n"
+                   L"https://github.com/libsdl-org/SDL/releases and copy SDL3.dll into\n" + g_emuDir);
+        goto done;
+    }
+
     /* SD card. */
     if (!cfg->sd.empty()) {
         set_state(ES_PREP);

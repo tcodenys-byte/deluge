@@ -3,7 +3,10 @@
 param(
     [string]$Exe = "build\deluge.exe",
     [string]$Out = "dist",
-    [string]$EmuUrl = "https://github.com/SynthstromAudible/delugemu/releases/download/nightly/DelugEmu-windows-x86_64.zip"
+    [string]$EmuUrl = "https://github.com/SynthstromAudible/delugemu/releases/download/nightly/DelugEmu-windows-x86_64.zip",
+    # The delugemu bundle ships sdl2-compat as SDL2.dll, which needs SDL3.dll at
+    # start-up but does not include it ("Failed loading SDL3 library").
+    [string]$Sdl3Url = "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22-win32-x64.zip"
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -18,6 +21,12 @@ Invoke-WebRequest -Uri $EmuUrl -OutFile "$tmp\emu.zip" -UseBasicParsing
 Expand-Archive "$tmp\emu.zip" -DestinationPath "$tmp\x" -Force
 $inner = Get-ChildItem "$tmp\x" -Directory | Select-Object -First 1
 Move-Item $inner.FullName "$pkg\emulator"
+if (-not (Test-Path "$pkg\emulator\SDL3.dll")) {
+    Invoke-WebRequest -Uri $Sdl3Url -OutFile "$tmp\sdl3.zip" -UseBasicParsing
+    Expand-Archive "$tmp\sdl3.zip" -DestinationPath "$tmp\sdl3" -Force
+    Copy-Item "$tmp\sdl3\SDL3.dll" "$pkg\emulator\SDL3.dll"
+    Copy-Item "$tmp\sdl3\LICENSE.txt" "$pkg\emulator\SDL3-LICENSE.txt"
+}
 Remove-Item $tmp -Recurse -Force
 
 Copy-Item $Exe "$pkg\deluge.exe"
