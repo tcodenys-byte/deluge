@@ -422,7 +422,7 @@ static Ctl g_ctl[] = {
     { "MOD_ENCODER_1", L"UPPER", NULL, L"HOME/END  push '", 775, 196, K_GOLD, 0 },
     { "SELECT_ENC", L"SELECT", NULL, L"[ ]  push ENTER", 1067, 331, K_ENC, 0 },
     { "TEMPO_ENC", L"TEMPO", NULL, L"- =  push \\", 1811, 196, K_ENC, 0 },
-    { "MASTER", L"VOLUME", NULL, L"wheel", 2073, 195, K_MASTER, 0 },
+    { "MASTER", L"VOLUME", NULL, NULL, 2073, 195, K_MASTER, 0 },
 };
 static const int NCTL = sizeof(g_ctl) / sizeof(g_ctl[0]);
 
