@@ -1,0 +1,8 @@
+build/
+dist/
+*.o
+deluge.ini
+logs/
+sdcard_rw/
+firmware/*.bin
+firmware/*.elf
